@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sung note finder</title>
+<meta name="claude:search" content="A live pitch detector for singers. Sing into the microphone and it names the note, shows how sharp or flat it is, and writes it on the staff for each clef and for transposing instruments such as trumpet, sax, horn and clarinet. Yellow sheet-music cover look with a piano keyboard. Also called a vocal tuner or transposition chart.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd12e,#1f1b0d);--ink:light-dark(#17140a,#ffe07a);--paper:light-dark(#fffef8,#2d2814);--pen:light-dark(#17140a,#fff6d6);--red:light-dark(#c01823,#ff7a70);--soft:light-dark(#5c5537,#cfc497)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Bodoni Moda",Didot,"Bodoni MT",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,4vw,40px)}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+p{margin:0;max-width:66ch}
+button,select,input{font:inherit;min-height:44px;border-radius:4px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:8px 14px}
+select option{background:var(--paper);color:var(--pen)}
+button{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+svg{display:block;width:100%}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:20px}
+.top h1{font-size:clamp(32px,4.4vw,48px)}
+#mic{background:var(--ink);color:var(--bg);font-size:18px;padding:12px 24px;min-height:52px}
+#msg{margin-bottom:16px;font-weight:600}
+#msg.bad{background:var(--paper);color:var(--pen);padding:12px 16px;border-radius:4px;max-width:none}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);background:var(--paper);color:var(--pen);border-radius:6px;overflow:hidden}
+.said{padding:clamp(18px,3vw,36px);display:grid;align-content:space-between;gap:18px}
+.big{font-size:clamp(96px,15vw,190px);line-height:.95}.big sub{font-size:.36em;vertical-align:baseline}
+.big .a{font-size:.6em;font-family:"Segoe UI Symbol","Noto Sans Symbols2","Apple Symbols",serif;vertical-align:.45em;font-weight:400}
+#meter{position:relative;height:34px;border-bottom:2px solid currentColor}
+#meter i{position:absolute;bottom:0;width:2px;height:10px;background:currentColor;left:50%}
+#meter b{position:absolute;bottom:0;left:50%;width:6px;height:32px;margin-left:-3px;background:var(--red);border-radius:3px 3px 0 0;transition:left .08s linear}
+.ends{display:flex;justify-content:space-between;font-size:14px;margin-top:4px}
+.read{padding:clamp(18px,3vw,36px);display:grid;gap:12px;align-content:space-between;border-left:1.5px solid color-mix(in srgb,var(--pen) 25%,transparent)}
+.read select{border-color:var(--pen);color:var(--pen);width:100%}
+.read .row>label{flex:1 1 150px}
+#hs svg{max-height:310px}
+#hw{font-size:18px}
+#keys{display:flex;margin-top:18px!important;overflow-x:auto;height:124px;padding-bottom:4px}
+#keys button{flex:1 0 30px;min-height:0;padding:0 0 6px;border:1px solid #17140a;border-radius:0 0 4px 4px;background:#fffef8;color:#17140a;font-size:13px;display:flex;align-items:end;justify-content:center}
+#keys button.k{flex:0 0 20px;margin:0 -10px;z-index:1;height:66%;background:#17140a}
+#keys button.on{background:#e0303a;color:#fff}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}.read{border-left:0;border-top:1.5px solid color-mix(in srgb,var(--pen) 25%,transparent)}.big{font-size:120px}}
+</style>
+<section class="band">
+  <div class="top"><h1>What note am I singing?</h1><button id="mic">Start listening</button></div>
+  <p id="msg" role="status">Example note shown. Start listening and hold a steady "ah", or tap a piano key.</p>
+  <div class="hero">
+    <div class="said">
+      <div><div id="lab">Concert pitch</div><div class="big" id="name"></div><div id="hz"></div></div>
+      <div><div id="meter"><i></i><b id="pin"></b></div><div class="ends"><span>Flat</span><strong id="cents"></strong><span>Sharp</span></div></div>
+    </div>
+    <div class="read">
+      <div class="row"><label>Write it for<select id="inst"></select></label><label>In this clef<select id="clef"></select></label></div>
+      <div id="hs"></div>
+      <p id="hw"></p>
+    </div>
+  </div>
+  <div id="keys" role="group" aria-label="Piano keys, concert pitch"></div>
+  <div class="row" style="margin-top:16px">
+    <button id="hear">Hear this note</button>
+    <label>Black notes as<select id="sp"><option value="m">Most common</option><option value="s">Sharps</option><option value="f">Flats</option></select></label>
+    <label>Tuning, A4 in Hz<input id="ref" type="number" min="400" max="480" value="440" style="width:110px"></label>
+  </div>
+</section>
+
+<style>
+.white{background:var(--paper);color:var(--pen)}
+.white button,.white select,.white input{border-color:var(--pen);color:var(--pen)}
+#clefs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin-top:20px}
+#clefs strong{display:block}
+#clefs span{color:var(--soft);font-size:14px}
+@media(max-width:800px){#clefs{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+</style>
+<section class="band white">
+  <h2>Same note, every clef</h2>
+  <div id="clefs"></div>
+</section>
+
+<style>
+.tools{margin:18px auto!important}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+#list article{background:var(--paper);color:var(--pen);border-radius:4px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:center}
+#list b{display:block;line-height:1.25}
+#list .big{font-size:40px;margin:4px 0}
+#list small{font-size:13px;color:var(--soft);display:block;line-height:1.35}
+#list small.out{color:var(--red);font-weight:600}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px}.chk input{width:22px;height:22px;min-height:0;accent-color:var(--red)}
+#hist{display:flex;flex-wrap:wrap;gap:8px;margin:16px auto}
+</style>
+<section class="band">
+  <h2>What each instrument reads</h2>
+  <p style="margin-top:8px">The written note that makes each instrument sound the pitch you sang.</p>
+  <div class="row tools">
+    <label>Family<select id="fam"></select></label>
+    <label>Find<input id="q" type="search" placeholder="e.g. horn"></label>
+    <label class="chk"><input type="checkbox" id="fit">Move by octaves to fit its range</label>
+  </div>
+  <div id="list"></div>
+  <p id="none" hidden>No instrument matches that search.</p>
+  <p style="margin-top:14px;font-size:14px">Ranges are approximate and vary by player and instrument.</p>
+</section>
+
+<section class="band white">
+  <h2>Notes you've sung</h2>
+  <div id="hist"></div>
+  <div class="row"><button id="copy">Copy notes</button><button id="clear">Clear</button></div>
+</section>
+
+<!-- Music glyphs: outlines from Bravura, (c) Steinberg Media Technologies GmbH, SIL Open Font License 1.1 -->
+<script>
+{
+const G={"g": "M376 415Q375 424 376 427Q378 430 382 434Q465 510 518 605Q570 700 572 815Q572 881 555 942Q538 1002 507 1048Q495 1066 480 1081Q464 1097 455 1098Q444 1097 425 1082Q406 1067 390 1050Q335 987 313 903Q291 819 292 739Q292 695 296 651Q301 607 306 575Q308 567 307 562Q306 558 297 551Q184 463 95 350Q5 237 0 87Q0 -48 90 -148Q180 -247 364 -252Q382 -252 400 -250Q418 -249 433 -246Q441 -244 444 -245Q447 -246 448 -255Q458 -307 466 -363Q474 -419 475 -456Q471 -563 418 -594Q365 -625 316 -622Q276 -621 256 -612Q236 -603 236 -593Q236 -588 243 -584Q251 -581 268 -576Q293 -570 313 -547Q334 -525 335 -482Q335 -440 310 -410Q285 -381 239 -380Q188 -381 160 -414Q132 -447 132 -495Q130 -548 170 -601Q211 -654 322 -658Q378 -661 446 -622Q513 -582 519 -458Q518 -413 509 -353Q499 -293 490 -244Q488 -236 491 -233Q493 -231 503 -227Q580 -196 625 -135Q670 -74 671 11Q670 110 606 180Q542 249 430 252Q411 251 407 254Q402 257 401 270ZM470 943Q495 943 512 923Q529 902 530 861Q527 778 473 710Q419 643 356 591Q351 586 348 588Q344 589 343 599Q340 619 339 643Q337 667 337 691Q340 809 381 876Q422 942 470 943ZM361 262Q364 249 361 245Q359 242 346 238Q279 214 241 162Q202 109 201 44Q202 -24 233 -70Q264 -115 316 -133Q322 -135 330 -137Q337 -139 343 -139Q349 -139 352 -136Q355 -133 355 -128Q355 -123 350 -120Q346 -117 340 -115Q308 -101 288 -72Q269 -43 268 -8Q269 35 295 66Q322 96 368 109Q380 112 383 111Q387 109 388 101L438 -197Q440 -205 437 -207Q435 -209 424 -211Q412 -213 398 -215Q383 -216 368 -216Q235 -214 158 -150Q82 -86 80 20Q78 64 95 123Q113 181 173 252Q218 301 254 334Q291 366 326 394Q333 400 336 399Q339 398 340 390ZM430 103Q428 112 430 115Q432 118 441 117Q503 110 545 66Q587 21 589 -46Q588 -94 563 -130Q538 -167 495 -188Q486 -193 483 -192Q480 -191 479 -182Z", "g8": "M376 415Q375 424 376 427Q378 430 382 434Q465 510 518 605Q570 700 572 815Q572 881 555 942Q538 1002 507 1048Q495 1066 480 1081Q464 1097 455 1098Q444 1097 425 1082Q406 1067 390 1050Q335 987 313 903Q291 819 292 739Q292 695 296 651Q301 607 306 575Q308 567 307 562Q306 558 297 551Q184 463 95 350Q5 237 0 87Q0 -48 90 -148Q180 -247 364 -252Q382 -252 400 -250Q418 -249 433 -246Q441 -244 444 -245Q447 -246 448 -255Q458 -307 466 -363Q474 -419 475 -456Q471 -563 418 -594Q365 -625 316 -622Q276 -621 256 -612Q236 -603 236 -593Q236 -588 243 -584Q251 -581 268 -576Q293 -570 313 -547Q334 -525 335 -482Q335 -440 310 -410Q285 -381 239 -380Q188 -381 160 -414Q132 -447 132 -495Q130 -544 165 -594Q200 -645 294 -657Q280 -665 273 -678Q266 -692 266 -709Q266 -731 278 -746Q282 -751 282 -754Q282 -756 273 -760Q249 -770 239 -785Q228 -801 228 -819Q228 -844 247 -861Q266 -877 306 -878Q344 -878 370 -860Q396 -842 397 -807Q397 -794 394 -783Q390 -773 381 -763Q375 -757 375 -754Q375 -751 384 -747Q404 -736 413 -722Q421 -708 421 -694Q421 -679 413 -667Q406 -655 390 -648Q439 -635 478 -591Q517 -547 519 -458Q518 -413 509 -353Q499 -293 490 -244Q488 -236 491 -233Q493 -231 503 -227Q580 -196 625 -135Q670 -74 671 11Q670 110 606 180Q542 249 430 252Q411 251 407 254Q402 257 401 270ZM470 943Q495 943 512 923Q529 902 530 861Q527 778 473 710Q419 643 356 591Q351 586 348 588Q344 589 343 599Q340 619 339 643Q337 667 337 691Q340 809 381 876Q422 942 470 943ZM361 262Q364 249 361 245Q359 242 346 238Q279 214 241 162Q202 109 201 44Q202 -24 233 -70Q264 -115 316 -133Q322 -135 330 -137Q337 -139 343 -139Q349 -139 352 -136Q355 -133 355 -128Q355 -123 350 -120Q346 -117 340 -115Q308 -101 288 -72Q269 -43 268 -8Q269 35 295 66Q322 96 368 109Q380 112 383 111Q387 109 388 101L438 -197Q440 -205 437 -207Q435 -209 424 -211Q412 -213 398 -215Q383 -216 368 -216Q235 -214 158 -150Q82 -86 80 20Q78 64 95 123Q113 181 173 252Q218 301 254 334Q291 366 326 394Q333 400 336 399Q339 398 340 390ZM430 103Q428 112 430 115Q432 118 441 117Q503 110 545 66Q587 21 589 -46Q588 -94 563 -130Q538 -167 495 -188Q486 -193 483 -192Q480 -191 479 -182ZM351 -657Q369 -657 376 -667Q383 -676 383 -689Q383 -702 377 -714Q372 -726 359 -735Q356 -737 353 -737Q350 -737 344 -733Q327 -720 320 -711Q313 -702 313 -692Q313 -675 324 -666Q334 -657 351 -657ZM295 -773Q299 -771 302 -771Q305 -772 310 -776Q334 -794 342 -803Q351 -813 350 -823Q350 -843 338 -853Q325 -863 307 -863Q285 -862 276 -851Q267 -839 267 -825Q267 -812 273 -798Q279 -783 295 -773Z", "f": "M252 262Q122 257 61 187Q-1 116 0 39Q0 -23 31 -65Q62 -108 123 -110Q171 -109 200 -80Q228 -51 229 -4Q228 45 199 72Q171 100 133 100Q113 100 103 97Q92 93 83 93Q73 93 70 98Q67 103 67 111Q68 144 110 183Q152 221 229 224Q308 222 345 152Q381 82 381 -37Q380 -243 283 -376Q186 -508 10 -605Q3 -609 -1 -613Q-5 -617 -5 -623Q-5 -628 -2 -631Q1 -635 8 -635Q16 -635 25 -630Q218 -542 370 -398Q522 -254 531 -28Q530 104 456 182Q383 260 252 262ZM629 180Q605 179 590 164Q575 149 574 125Q575 101 590 86Q605 71 629 70Q653 71 668 86Q683 101 684 125Q683 149 668 164Q653 179 629 180ZM630 -71Q606 -71 591 -86Q576 -101 576 -125Q576 -149 591 -164Q606 -179 630 -179Q654 -179 669 -164Q684 -149 684 -125Q684 -101 669 -86Q654 -71 630 -71Z", "c": "M230 482Q230 503 209 503H208Q187 503 187 482V-482Q187 -503 208 -503H209Q230 -503 230 -482V-44Q230 -38 233 -38Q236 -37 239 -38Q260 -41 285 -71Q311 -101 328 -184Q330 -196 335 -202Q340 -209 347 -209Q355 -209 360 -202Q364 -195 368 -182Q377 -147 400 -119Q423 -91 475 -89Q523 -89 541 -137Q559 -186 558 -284Q559 -382 536 -428Q513 -474 452 -474Q438 -474 404 -468Q371 -462 367 -447Q368 -443 376 -439Q385 -435 394 -432Q410 -427 422 -411Q433 -395 434 -367Q433 -334 415 -316Q396 -298 366 -298Q333 -298 311 -319Q290 -340 289 -380Q289 -429 331 -467Q374 -504 463 -506Q585 -502 643 -435Q700 -369 699 -287Q698 -182 644 -118Q590 -55 490 -53Q468 -53 454 -56Q439 -59 429 -62Q421 -64 414 -65Q407 -65 400 -61Q389 -53 377 -35Q365 -16 364 0Q365 16 377 35Q389 53 400 61Q407 65 414 65Q421 64 429 62Q439 59 454 56Q468 53 490 53Q590 55 644 118Q698 182 699 287Q700 369 643 436Q585 502 463 506Q374 504 331 467Q289 429 289 380Q290 340 311 319Q333 298 366 298Q396 298 415 316Q433 334 434 367Q433 395 422 411Q410 427 394 432Q385 435 376 439Q368 443 367 447Q371 462 404 468Q438 474 452 474Q513 474 536 428Q559 382 558 284Q559 186 541 137Q523 89 475 89Q423 91 400 119Q377 147 368 182Q364 195 360 202Q355 209 347 209Q340 209 335 203Q330 196 328 184Q311 101 285 71Q260 41 239 38Q236 37 233 38Q230 38 230 44ZM21 503Q0 503 0 482V-482Q0 -503 21 -503H107Q128 -503 128 -482V482Q128 503 107 503Z", "s": "M237 118Q242 120 246 125Q249 130 249 135V206Q249 210 247 212Q245 214 242 214Q241 214 240 214Q238 214 237 213Q236 213 226 209Q217 205 212 204Q207 204 202 208Q198 211 198 217V339Q198 344 194 347Q190 350 184 350Q176 350 172 347Q168 344 168 339V209Q167 201 165 193Q162 185 155 180Q145 174 125 166Q106 159 92 155Q85 156 83 162Q80 169 80 175V295Q80 300 76 303Q71 306 66 306Q58 306 54 303Q50 300 50 295V160Q50 149 46 142Q43 135 38 133Q32 130 23 126Q13 122 12 122Q7 120 3 116Q0 111 0 106V35Q0 26 9 26L11 27Q12 27 20 31Q28 34 35 37L36 38Q42 38 46 32Q50 26 50 20V-79Q50 -87 47 -93Q44 -100 39 -102Q33 -104 23 -108Q13 -112 12 -113Q7 -115 3 -119Q0 -124 0 -129V-200Q0 -209 9 -209L11 -208Q12 -208 20 -205Q28 -202 35 -199Q37 -198 38 -198Q43 -199 47 -204Q50 -210 50 -214V-337Q50 -342 54 -345Q58 -348 63 -348Q71 -348 75 -345Q80 -342 80 -337V-198Q80 -188 83 -183Q86 -177 90 -176L151 -151Q152 -151 152 -151L154 -150Q161 -151 164 -157Q168 -163 168 -168V-293Q168 -298 172 -301Q176 -304 181 -304Q189 -304 194 -301Q198 -298 198 -293V-151Q198 -145 201 -138Q204 -131 209 -128Q215 -125 226 -121Q236 -117 237 -117Q242 -115 246 -110Q249 -105 249 -100V-29Q249 -25 247 -23Q245 -21 242 -21Q241 -21 240 -21Q238 -21 237 -22L211 -32Q206 -32 202 -27Q198 -23 198 -14V79Q198 85 202 95Q205 105 211 108ZM168 -45Q161 -61 136 -72Q111 -84 92 -85Q87 -85 84 -84Q81 -82 80 -80Q79 -76 78 -62Q77 -48 77 -30Q77 -6 78 16Q79 37 80 44Q84 58 108 69Q132 81 153 82Q158 82 162 81Q166 79 168 76Q170 72 171 56Q172 40 172 19Q172 -2 171 -20Q170 -38 168 -45Z", "b": "M12 -170Q17 -175 21 -175Q23 -175 25 -174Q27 -173 27 -173Q49 -160 68 -142Q87 -125 106 -112Q172 -65 199 -21Q227 22 226 57Q225 100 198 125Q172 150 136 153Q123 153 107 148Q92 143 81 136Q76 132 70 127Q63 122 59 122Q58 122 57 122Q55 122 54 123Q49 125 46 130Q43 135 43 140Q44 170 47 282Q50 393 50 422Q50 430 44 435Q39 439 31 439Q20 439 11 432Q1 425 0 411Q0 376 3 124Q6 -127 12 -170ZM47 -81Q47 -78 46 -46Q44 -13 44 19Q44 31 45 40Q45 48 46 51Q53 67 75 83Q97 99 116 100Q138 99 147 80Q157 62 157 42Q155 1 129 -36Q102 -72 68 -93Q62 -96 58 -96Q51 -96 49 -90Q47 -85 47 -81Z", "n": "M216 125Q115 124 58 89Q1 54 0 2Q-1 -50 47 -87Q95 -123 206 -125Q327 -124 376 -88Q424 -52 422 2Q418 56 354 90Q290 124 216 125ZM111 63Q120 88 143 96Q166 104 190 103Q243 100 278 59Q313 17 314 -31Q314 -55 303 -73Q293 -91 268 -98Q260 -100 253 -101Q245 -102 237 -102Q209 -101 184 -86Q159 -72 143 -50Q128 -32 118 -9Q108 15 108 39Q108 51 111 63Z"};
+const $=i=>document.getElementById(i);
+// bottom = diatonic number (octave*7 + letter) of the bottom line; at = clef's line, in steps above it
+const CL={treble:{n:'Treble clef',bottom:30,at:2,g:'g'},bass:{n:'Bass clef',bottom:18,at:6,g:'f'},alto:{n:'Alto clef',bottom:24,at:4,g:'c'},tenor:{n:'Tenor clef',bottom:22,at:6,g:'c'},treble8:{n:'Treble clef, octave down',bottom:23,at:2,g:'g8'}};
+// name, family, key, semitones written above sounding, clef, sounding range low/high (MIDI)
+const I=[
+['Concert pitch','Keys and voice','C',0,'treble',0,127],
+['Piano','Keys and voice','C',0,'treble',21,108],
+['Soprano voice','Keys and voice','C',0,'treble',60,84],['Alto voice','Keys and voice','C',0,'treble',53,77],['Tenor voice','Keys and voice','C',0,'treble8',48,72],['Bass voice','Keys and voice','C',0,'bass',40,64],
+['Piccolo','Woodwind','C, sounds an octave higher',-12,'treble',74,108],['Flute','Woodwind','C',0,'treble',60,96],['Oboe','Woodwind','C',0,'treble',58,93],['English horn','Woodwind','F',7,'treble',52,81],
+['Clarinet in B♭','Woodwind','B♭',2,'treble',50,94],['Clarinet in A','Woodwind','A',3,'treble',49,93],['Clarinet in E♭','Woodwind','E♭',-3,'treble',55,98],['Bass clarinet','Woodwind','B♭, sounds a ninth lower',14,'treble',37,77],['Bassoon','Woodwind','C',0,'bass',34,75],
+['Soprano sax','Woodwind','B♭',2,'treble',56,88],['Alto sax','Woodwind','E♭',9,'treble',49,81],['Tenor sax','Woodwind','B♭, sounds a ninth lower',14,'treble',44,76],['Baritone sax','Woodwind','E♭, sounds an octave and a sixth lower',21,'treble',36,69],
+['Soprano recorder','Woodwind','C, sounds an octave higher',-12,'treble',72,98],['Alto recorder','Woodwind','C (not transposed)',0,'treble',65,91],
+['Trumpet in B♭','Brass','B♭',2,'treble',52,82],['Trumpet in C','Brass','C',0,'treble',54,84],['Flugelhorn','Brass','B♭',2,'treble',52,82],['French horn','Brass','F',7,'treble',35,77],['Trombone','Brass','C',0,'bass',40,72],['Euphonium, bass clef','Brass','C',0,'bass',40,70],['Euphonium, treble clef','Brass','B♭, sounds a ninth lower',14,'treble',40,70],['Tuba','Brass','C',0,'bass',26,65],
+['Violin','Strings','C',0,'treble',55,103],['Viola','Strings','C',0,'alto',48,88],['Cello','Strings','C',0,'bass',36,76],['Double bass','Strings','C, sounds an octave lower',12,'bass',28,67],['Guitar','Strings','C, sounds an octave lower',12,'treble',40,88],['Bass guitar','Strings','C, sounds an octave lower',12,'bass',28,67],['Ukulele','Strings','C',0,'treble',60,81],
+['Glockenspiel','Percussion','C, sounds two octaves higher',-24,'treble',79,108],['Xylophone','Percussion','C, sounds an octave higher',-12,'treble',65,108],['Vibraphone','Percussion','C',0,'treble',53,89],['Marimba','Percussion','C',0,'treble',45,96]
+].map(([n,f,k,t,c,lo,hi])=>({n,f,k,t,c,lo,hi}));
+const SP={s:'C C# D D# E F F# G G# A A# B',f:'C Db D Eb E F Gb G Ab A Bb B',m:'C C# D Eb E F F# G G# A Bb B'};
+for(const k in SP)SP[k]=SP[k].split(' ');
+
+let note=69,cents=0,freq=440,hist=[],ctx,an,stream,raf,buf,quiet=0;
+const load=(k,d)=>{try{return localStorage.getItem('sing-'+k)??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem('sing-'+k,v)}catch{}};
+const ref=()=>{const v=+$('ref').value;return v>=400&&v<=480?v:440};
+const hzOf=m=>ref()*2**((m-69)/12);
+function spell(m){const s=SP[$('sp').value][((m%12)+12)%12],o=Math.floor(m/12)-1;return{l:s[0],a:s[1]||'',o,d:o*7+'CDEFGAB'.indexOf(s[0])}}
+const acc=a=>a=='#'?'♯':a=='b'?'♭':'';
+const txt=m=>{const s=spell(m);return s.l+acc(s.a)+s.o};
+const html=m=>{const s=spell(m);return s.l+(s.a?`<span class="a">${acc(s.a)}</span>`:'')+`<sub>${s.o}</sub>`};
+const gl=(k,x,y,f)=>`<path d="${G[k]}" transform="translate(${x} ${y}) scale(.04 -.04)" fill="${f}"/>`;
+function staff(m,clef){
+  const c=CL[clef],s=spell(m);let p=s.d-c.bottom,o=0;
+  while(p>16){p-=7;o++}while(p<-6){p+=7;o--}
+  let h='';for(let i=0;i<5;i++)h+=`<path d="M0 ${i*10}H120" stroke="currentColor"/>`;
+  for(let q=10;q<=p;q+=2)h+=`<path d="M72 ${40-q*5}H98" stroke="currentColor" stroke-width="1.4"/>`;
+  for(let q=-2;q>=p;q-=2)h+=`<path d="M72 ${40-q*5}H98" stroke="currentColor" stroke-width="1.4"/>`;
+  const y=40-p*5;
+  h+=gl(c.g,5,40-c.at*5,'currentColor')+(s.a?gl(s.a=='#'?'s':'b',61,y,'var(--red)'):'')+gl('n',76.5,y,'var(--red)');
+  if(o)h+=`<text x="85" y="${o>0?y-9:y+17}" text-anchor="middle" font-size="10" font-style="italic" fill="currentColor">${['','8v','15m','22m'][Math.min(3,Math.abs(o))]}${o>0?'a':'b'}</text>`;
+  return `<svg viewBox="0 -56 120 144" role="img" aria-label="${txt(m)} in ${c.n.toLowerCase()}${o?', written with an octave sign':''}">${h}</svg>`;
+}
+function fitted(i,m){if($('fit').checked&&i.lo){while(m<i.lo)m+=12;while(m>i.hi)m-=12;if(m<i.lo)m+=12}return m}
+const own=(i,w)=>/^(Concert|Piano|Marimba)/.test(i.n)?(w<60?'bass':'treble'):i.c;
+function list(){
+  const f=$('fam').value,q=$('q').value.trim().toLowerCase();
+  const r=I.filter((i,n)=>n&&(f=='All'||i.f==f)&&(i.n+' '+i.f).toLowerCase().includes(q));
+  $('none').hidden=r.length>0;
+  $('list').innerHTML=r.map(i=>{
+    const m=fitted(i,note),w=m+i.t,d=(m-note)/12,out=m<i.lo?'Too low for this instrument':m>i.hi?'Too high for this instrument':'';
+    return `<article><div><b>${i.n}</b><small>In ${i.k}</small><div class="big">${html(w)}</div>${out?`<small class="out">${out}</small>`:d?`<small>Moved ${Math.abs(d)} octave${Math.abs(d)>1?'s':''} ${d>0?'up':'down'}</small>`:''}</div>${staff(w,own(i,w))}</article>`}).join('');
+}
+function hero(){
+  const i=I[$('inst').value],w=note+i.t,cf=$('clef').value=='auto'?own(i,w):$('clef').value;
+  $('hs').innerHTML=staff(w,cf);
+  $('hw').textContent=i.t?`${i.n} reads ${txt(w)} to sound ${txt(note)}.`:`Written as ${txt(w)}, the same as it sounds.`;
+}
+function draw(){
+  $('name').innerHTML=html(note);hero();list();
+  $('clefs').innerHTML=Object.keys(CL).map(k=>`<div>${staff(note,k)}<strong>${CL[k].n}</strong></div>`).join('');
+  document.querySelectorAll('#keys button').forEach(b=>b.classList.toggle('on',+b.dataset.m==note));
+}
+function tune(){
+  const c=Math.round(cents);
+  $('hz').textContent=freq.toFixed(1)+' Hz';
+  $('pin').style.left=50+Math.max(-50,Math.min(50,c))*.98+'%';
+  $('cents').textContent=Math.abs(c)<=5?'In tune':`${Math.abs(c)} cents ${c<0?'flat':'sharp'}`;
+}
+function drawHist(){
+  $('hist').innerHTML=hist.length?hist.map((m,i)=>`<button data-m="${m}" aria-label="Show ${txt(m)} again">${txt(m)}</button>`).join(''):'<p>Nothing yet. Notes you hold for a moment appear here in order.</p>';
+}
+function pick(m){note=m;cents=0;freq=hzOf(m);draw();tune()}
+
+// McLeod pitch method: normalised self-similarity, first strong peak wins (avoids octave errors)
+function detect(b,sr){
+  const W=b.length>>1;let e=0;for(let i=0;i<b.length;i++)e+=b[i]*b[i];
+  if(Math.sqrt(e/b.length)<.004)return null;
+  const L=Math.min(W-1,Math.ceil(sr/60)),lo=Math.floor(sr/1600),n=new Float32Array(L+1);
+  let m=0;for(let i=0;i<W;i++)m+=2*b[i]*b[i];
+  for(let t=0;t<=L;t++){let a=0;for(let i=0;i<W;i++)a+=b[i]*b[i+t];n[t]=m?2*a/m:0;m+=b[W+t]*b[W+t]-b[t]*b[t]+0;}
+  return peak(n,lo,L,sr);
+}
+function peak(n,lo,L,sr){
+  let t=1;while(t<L&&n[t]>0)t++;
+  const ps=[];
+  while(t<L){while(t<L&&n[t]<=0)t++;let b=t;while(t<L&&n[t]>0){if(n[t]>n[b])b=t;t++}
+    if(b>=lo&&b<L&&n[b]>n[b-1]&&n[b]>=n[b+1])ps.push(b)}
+  if(!ps.length)return null;
+  const top=Math.max(...ps.map(p=>n[p])),p=ps.find(p=>n[p]>=.9*top);
+  if(n[p]<.85)return null;
+  const a=n[p-1],c=n[p+1],d=(a-c)/(2*(a-2*n[p]+c));
+  return sr/(p+d);
+}
+let win=[],cand=null,candN=0,held=0,logged=false,active=false;
+function loop(){
+  raf=requestAnimationFrame(loop);
+  if(performance.now()<quiet)return;
+  an.getFloatTimeDomainData(buf);
+  const f=detect(buf,ctx.sampleRate);
+  if(!f){if(++candN>12){win=[];cand=null;held=0;logged=false;active=false;$('lab').textContent='Listening, last note heard'}return}
+  win.push(f);if(win.length>5)win.shift();
+  const g=[...win].sort((a,b)=>a-b)[win.length>>1],x=69+12*Math.log2(g/ref()),r=Math.round(x);
+  if(active&&Math.abs(x-note)<.6){candN=0;held++}
+  else if(r===cand){if(++candN>=4){note=r;active=true;held=0;logged=false;candN=0;draw()}else return}
+  else{cand=r;candN=1;return}
+  cand=note;freq=g;cents=(x-note)*100;$('lab').textContent="You're singing";tune();
+  if(held>12&&!logged){logged=true;hist.push(note);if(hist.length>60)hist.shift();drawHist()}
+}
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+async function start(){
+  if(!navigator.mediaDevices?.getUserMedia)return say('This window has no microphone access. Open the file in Chrome, Edge or Firefox, or put it on an https website. The piano keys below still work.',1);
+  $('mic').disabled=true;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=ctx||new AudioContext();await ctx.resume();
+    an=ctx.createAnalyser();an.fftSize=4096;buf=new Float32Array(4096);
+    ctx.createMediaStreamSource(stream).connect(an);
+    stream.getAudioTracks()[0].onended=()=>{stop();say('The microphone was disconnected. Start listening again when it is back.',1)};
+    win=[];cand=null;active=false;loop();
+    $('mic').textContent='Stop listening';$('lab').textContent='Listening';say('Hold a steady "ah". Sound is analysed in this page and never recorded or sent anywhere.');
+  }catch(e){
+    stop();say(e.name=='NotFoundError'?'No microphone was found. Plug one in and try again.':e.name=='NotReadableError'?'Another app is using the microphone. Close it and try again.':'The microphone is blocked here. Allow it in your browser\'s site settings. If you are in a preview, open the downloaded file in Chrome, Edge or Firefox.',1);
+  }
+  $('mic').disabled=false;
+}
+function stop(){cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').textContent='Start listening';$('lab').textContent='Concert pitch';say('Stopped. Start listening again, or tap a piano key.')}
+async function play(m){
+  ctx=ctx||new AudioContext();await ctx.resume();quiet=performance.now()+1500;
+  const g=ctx.createGain(),o=ctx.createOscillator(),t=ctx.currentTime;o.type='triangle';o.frequency.value=hzOf(m);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+  o.connect(g).connect(ctx.destination);o.start();o.stop(t+1.25);
+}
+$('inst').innerHTML=I.map((i,n)=>`<option value="${n}">${i.n}</option>`).join('');
+$('clef').innerHTML='<option value="auto">Its usual clef</option>'+Object.keys(CL).map(k=>`<option value="${k}">${CL[k].n}</option>`).join('');
+$('fam').innerHTML=['All',...new Set(I.map(i=>i.f))].map(f=>`<option>${f}</option>`).join('');
+for(const k of['inst','clef','fam','sp','ref'])if(load(k)!=null){const e=$(k),was=e.value;e.value=load(k);if(!e.value)e.value=was}
+$('fit').checked=load('fit')=='1';
+let ks='';for(let m=36;m<=84;m++){const b=[1,3,6,8,10].includes(m%12);ks+=`<button data-m="${m}" class="${b?'k':''}" aria-label="${txt(m)}">${m%12?'':'C'+(m/12-1)}</button>`}
+$('keys').innerHTML=ks;
+$('keys').onclick=$('hist').onclick=e=>{const b=e.target.closest('[data-m]');if(b){pick(+b.dataset.m);play(note)}};
+$('mic').onclick=()=>stream?stop():start();
+$('hear').onclick=()=>play(note);
+$('inst').onchange=e=>{save('inst',e.target.value);hero()};
+$('clef').onchange=e=>{save('clef',e.target.value);hero()};
+$('fam').onchange=e=>{save('fam',e.target.value);list()};
+$('q').oninput=list;
+$('fit').onchange=e=>{save('fit',e.target.checked?'1':'0');list()};
+$('sp').onchange=e=>{save('sp',e.target.value);draw();drawHist()};
+$('ref').onchange=e=>{e.target.value=ref();save('ref',ref());if(!stream)pick(note)};
+$('clear').onclick=()=>{hist=[];drawHist()};
+$('copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(hist.map(txt).join(' '));b.textContent='Copied'}catch{b.textContent='Copy failed'}setTimeout(()=>b.textContent='Copy notes',1500)};
+pick(69);drawHist();
+$('keys').scrollLeft=$('keys').querySelector('.on').offsetLeft-$('keys').offsetLeft-$('keys').clientWidth/2;
+}
+</script>
+</body>
+</html>
